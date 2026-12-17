@@ -9,6 +9,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import com.framehost.account.exception.AccountAlreadyExistsException;
+import com.framehost.account.exception.InvalidVerificationTokenException;
 import com.framehost.device.service.DeviceNotFoundException;
 import com.framehost.room.service.RoomFullException;
 import com.framehost.room.service.RoomNotFoundException;
@@ -124,6 +126,7 @@ public class GlobalExceptionHandler {
         );
     }
 
+    // Handles malformed JSON request bodies.
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiErrorResponse> handleInvalidRequestBody(
             HttpMessageNotReadableException exception
@@ -131,6 +134,28 @@ public class GlobalExceptionHandler {
         return createErrorResponse(
                 HttpStatus.BAD_REQUEST,
                 "Invalid request body."
+        );
+    }
+
+    // Handles attempts to register an existing email address.
+    @ExceptionHandler(AccountAlreadyExistsException.class)
+    public ResponseEntity<ApiErrorResponse> handleAccountAlreadyExists(
+            AccountAlreadyExistsException exception
+    ) {
+        return createErrorResponse(
+                HttpStatus.CONFLICT,
+                exception.getMessage()
+        );
+    }
+
+    // Handles invalid or expired email verification tokens.
+    @ExceptionHandler(InvalidVerificationTokenException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidVerificationToken(
+            InvalidVerificationTokenException exception
+    ) {
+        return createErrorResponse(
+                HttpStatus.BAD_REQUEST,
+                exception.getMessage()
         );
     }
 

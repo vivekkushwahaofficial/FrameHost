@@ -135,4 +135,25 @@ public class AccountRepository {
                         )
                 );
     }
+
+    // Activate an account only if it is still pending verification.
+    public boolean activatePendingAccount(UUID accountId) {
+
+        String sql = """
+                UPDATE user_accounts
+                SET account_status = ?,
+                    email_verified_at = CURRENT_TIMESTAMP,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                  AND account_status = ?
+                """;
+
+        return jdbcTemplate.update(
+                sql,
+                AccountStatus.ACTIVE.name(),
+                accountId,
+                AccountStatus.PENDING.name()
+        ) == 1;
+    }
+
 }

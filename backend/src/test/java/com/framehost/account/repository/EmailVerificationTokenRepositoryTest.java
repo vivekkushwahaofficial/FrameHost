@@ -83,10 +83,14 @@ class EmailVerificationTokenRepositoryTest {
         assertEquals(accountId, result.get().accountId());
         assertEquals(tokenHash, result.get().tokenHash());
         assertNull(result.get().consumedAt());
-        // Database timestamps may have lower precision than Java Instant.
-        assertEquals(
-                expiresAt.truncatedTo(ChronoUnit.MICROS),
-                result.get().expiresAt()
+        // H2 may round timestamps to the nearest microsecond.
+        // Allow a maximum difference of one microsecond.
+        Instant actualExpiresAt = result.get().expiresAt();
+
+        assertTrue(
+                java.time.Duration.between(expiresAt, actualExpiresAt)
+                        .abs()
+                        .compareTo(java.time.Duration.of(1, ChronoUnit.MICROS)) <= 0
         );
     }
 
