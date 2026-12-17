@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -99,14 +100,32 @@ public class EmailVerificationService {
                 .findByTokenHash(tokenHash)
                 .orElseThrow(InvalidVerificationTokenException::new);
 
-        // Reject tokens that are already consumed.
+        // Handle a previously consumed token.
+        // Return success only when its associated account is already ACTIVE.
         if (token.consumedAt() != null) {
+
+            if (isAccountActive(token.accountId())) {
+                return;
+            }
+
             throw new InvalidVerificationTokenException();
         }
 
         // Consume the token only if it is still valid.
         // The repository also checks expiry using database time.
         if (!tokenRepository.consumeToken(token.id())) {
+
+            // Another request may have consumed the token concurrently.
+            // Reload it to check the latest committed database state.
+            EmailVerificationToken latestToken = tokenRepository
+                    .findByTokenHash(tokenHash)
+                    .orElseThrow(InvalidVerificationTokenException::new);
+
+            if (latestToken.consumedAt() != null
+                    && isAccountActive(latestToken.accountId())) {
+                return;
+            }
+
             throw new InvalidVerificationTokenException();
         }
 
@@ -116,8 +135,22 @@ public class EmailVerificationService {
         );
 
         if (!activated) {
+
+            // Another valid verification request may have activated it.
+            if (isAccountActive(token.accountId())) {
+                return;
+            }
+
             throw new InvalidVerificationTokenException();
         }
+    }
+
+    // Check whether an account is already active.
+    private boolean isAccountActive(UUID accountId) {
+
+        return accountRepository.findById(accountId)
+                .map(account -> account.status() == AccountStatus.ACTIVE)
+                .orElse(false);
     }
 
     // Generate a 256-bit URL-safe random token.

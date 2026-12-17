@@ -2,6 +2,8 @@ package com.framehost.common;
 
 import java.time.Instant;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -15,6 +17,7 @@ import com.framehost.account.exception.InvalidAccountSessionException;
 import com.framehost.account.exception.InvalidCredentialsException;
 import com.framehost.account.exception.InvalidVerificationTokenException;
 import com.framehost.device.service.DeviceNotFoundException;
+import com.framehost.email.exception.EmailDeliveryException;
 import com.framehost.room.service.RoomFullException;
 import com.framehost.room.service.RoomNotFoundException;
 import com.framehost.room.service.RoomOperationConflictException;
@@ -22,6 +25,9 @@ import com.framehost.room.service.RoomOperationConflictException;
 // Centralizes API exception handling.
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log
+            = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     // Handles missing or invalid authentication credentials.
     @ExceptionHandler(AuthenticationException.class)
@@ -123,6 +129,8 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiErrorResponse> handleUnexpectedException(
             Exception exception
     ) {
+        log.error("Unexpected API exception", exception);
+
         return createErrorResponse(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "An unexpected error occurred."
@@ -192,6 +200,18 @@ public class GlobalExceptionHandler {
         return createErrorResponse(
                 HttpStatus.FORBIDDEN,
                 exception.getMessage()
+        );
+    }
+    // Dedicated EmailDeliveryException handler
+    @ExceptionHandler(EmailDeliveryException.class)
+    public ResponseEntity<ApiErrorResponse> handleEmailDelivery(
+            EmailDeliveryException exception
+    ) {
+        log.error("Verification email delivery failed", exception);
+
+        return createErrorResponse(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "Unable to send the verification email. Please try again later."
         );
     }
 

@@ -1,6 +1,8 @@
 package com.framehost.account.repository;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -36,16 +38,23 @@ public class EmailVerificationTokenRepository {
         // Generate a unique ID for this verification token.
         UUID tokenId = UUID.randomUUID();
 
-        // Include the generated ID in the INSERT query.
+        // Convert Instant into UTC OffsetDateTime.
+        // PostgreSQL JDBC supports OffsetDateTime for TIMESTAMPTZ.
+        OffsetDateTime databaseExpiry = OffsetDateTime.ofInstant(
+                expiresAt,
+                ZoneOffset.UTC
+        );
+
+        // Insert the verification token into the database.
         String sql = """
-            INSERT INTO email_verification_tokens (
-                id,
-                account_id,
-                token_hash,
-                expires_at
-            )
-            VALUES (?, ?, ?, ?)
-            """;
+        INSERT INTO email_verification_tokens (
+            id,
+            account_id,
+            token_hash,
+            expires_at
+        )
+        VALUES (?, ?, ?, ?)
+        """;
 
         // Insert the verification token into the database.
         jdbcTemplate.update(
@@ -53,7 +62,7 @@ public class EmailVerificationTokenRepository {
                 tokenId,
                 accountId,
                 tokenHash,
-                expiresAt
+                databaseExpiry
         );
     }
 
