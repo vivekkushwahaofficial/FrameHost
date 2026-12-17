@@ -19,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.framehost.account.exception.InvalidCredentialsException;
 import com.framehost.account.model.Account;
 import com.framehost.account.model.AccountStatus;
+import com.framehost.account.model.AuthenticatedAccountSession;
 import com.framehost.account.model.IssuedAccountSession;
 import com.framehost.account.repository.AccountRepository;
 
@@ -76,12 +77,13 @@ class LoginServiceTest {
         when(accountSessionService.createSession(accountId))
                 .thenReturn(expectedSession);
 
-        IssuedAccountSession result = loginService.login(
+        AuthenticatedAccountSession result = loginService.login(
                 "vivek@example.com",
                 "correct-password"
         );
 
-        assertEquals(expectedSession, result);
+        assertEquals(activeAccount, result.account());
+        assertEquals(expectedSession, result.session());
 
         verify(accountSessionService).createSession(accountId);
     }

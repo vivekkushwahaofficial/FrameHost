@@ -16,12 +16,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.framehost.account.interceptor.CsrfRequestInterceptor;
 import com.framehost.analytics.dto.AnalyticsStatsResponse;
 import com.framehost.analytics.service.AnalyticsService;
 import com.framehost.common.GlobalExceptionHandler;
 
 @WebMvcTest(AnalyticsController.class)
 @Import(GlobalExceptionHandler.class)
+@MockitoBean(types = CsrfRequestInterceptor.class)
 class AnalyticsControllerTest {
 
     @Autowired

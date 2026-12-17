@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.framehost.account.exception.AccountAlreadyExistsException;
+import com.framehost.account.exception.CsrfValidationException;
+import com.framehost.account.exception.InvalidAccountSessionException;
 import com.framehost.account.exception.InvalidCredentialsException;
 import com.framehost.account.exception.InvalidVerificationTokenException;
 import com.framehost.device.service.DeviceNotFoundException;
@@ -167,6 +169,28 @@ public class GlobalExceptionHandler {
     ) {
         return createErrorResponse(
                 HttpStatus.UNAUTHORIZED,
+                exception.getMessage()
+        );
+    }
+
+    // Handles missing, invalid, expired or revoked account sessions.
+    @ExceptionHandler(InvalidAccountSessionException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidAccountSession(
+            InvalidAccountSessionException exception
+    ) {
+        return createErrorResponse(
+                HttpStatus.UNAUTHORIZED,
+                exception.getMessage()
+        );
+    }
+
+    // Handles failed CSRF token and request-origin validation.
+    @ExceptionHandler(CsrfValidationException.class)
+    public ResponseEntity<ApiErrorResponse> handleCsrfValidation(
+            CsrfValidationException exception
+    ) {
+        return createErrorResponse(
+                HttpStatus.FORBIDDEN,
                 exception.getMessage()
         );
     }
