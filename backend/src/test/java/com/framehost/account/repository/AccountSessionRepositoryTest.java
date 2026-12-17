@@ -29,7 +29,7 @@ class AccountSessionRepositoryTest {
     private UUID accountId;
 
     @BeforeEach
-    void setUp() {
+    public void setUp() {
 
         // Create the parent account table required by the foreign key.
         jdbcTemplate.execute("""

@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.framehost.account.exception.AccountAlreadyExistsException;
+import com.framehost.account.exception.InvalidCredentialsException;
 import com.framehost.account.exception.InvalidVerificationTokenException;
 import com.framehost.device.service.DeviceNotFoundException;
 import com.framehost.room.service.RoomFullException;
@@ -155,6 +156,17 @@ public class GlobalExceptionHandler {
     ) {
         return createErrorResponse(
                 HttpStatus.BAD_REQUEST,
+                exception.getMessage()
+        );
+    }
+
+    // Handles invalid account login credentials.
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidCredentials(
+            InvalidCredentialsException exception
+    ) {
+        return createErrorResponse(
+                HttpStatus.UNAUTHORIZED,
                 exception.getMessage()
         );
     }

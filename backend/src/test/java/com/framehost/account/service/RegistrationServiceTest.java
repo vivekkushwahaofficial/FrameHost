@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.function.Executable;
 import static org.mockito.ArgumentMatchers.anyString;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -43,7 +44,7 @@ class RegistrationServiceTest {
     private RegisterRequest request;
 
     @BeforeEach
-    void setUp() {
+    public void setUp() {
         request = new RegisterRequest(
                 "Vivek",
                 "  VIVEK@example.com  ",
@@ -94,8 +95,9 @@ class RegistrationServiceTest {
         when(accountRepository.existsByEmail("vivek@example.com"))
                 .thenReturn(true);
 
-        assertThrows(
+        assertThrowsAndVerify(
                 AccountAlreadyExistsException.class,
+                "An account with this email address already exists.",
                 () -> registrationService.register(request)
         );
 
@@ -138,9 +140,22 @@ class RegistrationServiceTest {
                 .when(emailVerificationService)
                 .sendVerificationEmail(account);
 
-        assertThrows(
+        assertThrowsAndVerify(
                 RuntimeException.class,
+                "Email delivery failed",
                 () -> registrationService.register(request)
         );
+    }
+
+    // Reusable helper to verify expected exceptions and messages.
+    private <T extends Throwable> void assertThrowsAndVerify(
+            Class<T> expectedType,
+            String expectedMessage,
+            Executable executable
+    ) {
+        T exception = assertThrows(expectedType, executable);
+
+        assertEquals(expectedType, exception.getClass());
+        assertEquals(expectedMessage, exception.getMessage());
     }
 }

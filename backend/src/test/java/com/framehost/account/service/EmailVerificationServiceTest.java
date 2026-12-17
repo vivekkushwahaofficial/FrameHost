@@ -2,16 +2,19 @@ package com.framehost.account.service;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.function.Executable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
@@ -54,7 +57,7 @@ class EmailVerificationServiceTest {
     private static final String RAW_TOKEN = "test-verification-token";
 
     @BeforeEach
-    void setUp() {
+    public void setUp() {
 
         // Create the service with mocked dependencies.
         verificationService = new EmailVerificationService(
@@ -116,7 +119,6 @@ class EmailVerificationServiceTest {
     @Test
     void shouldRejectEmailForNonPendingAccount() {
 
-        // Arrange
         Account activeAccount = new Account(
                 accountId,
                 "vivek@example.com",
@@ -128,8 +130,7 @@ class EmailVerificationServiceTest {
                 Instant.now()
         );
 
-        // Act and Assert
-        assertThrows(
+        assertThrowsAndVerify(
                 IllegalStateException.class,
                 () -> verificationService.sendVerificationEmail(activeAccount)
         );
@@ -140,7 +141,6 @@ class EmailVerificationServiceTest {
     @Test
     void shouldSuccessfullyVerifyEmail() {
 
-        // Arrange
         when(tokenRepository.findByTokenHash(hashToken(RAW_TOKEN)))
                 .thenReturn(Optional.of(verificationToken));
 
@@ -150,12 +150,10 @@ class EmailVerificationServiceTest {
         when(accountRepository.activatePendingAccount(accountId))
                 .thenReturn(true);
 
-        // Act
         assertDoesNotThrow(
                 () -> verificationService.verifyEmail(RAW_TOKEN)
         );
 
-        // Assert
         verify(tokenRepository).consumeToken(tokenId);
         verify(accountRepository).activatePendingAccount(accountId);
     }
@@ -163,13 +161,12 @@ class EmailVerificationServiceTest {
     @Test
     void shouldRejectNullOrBlankToken() {
 
-        // Act and Assert
-        assertThrows(
+        assertThrowsAndVerify(
                 InvalidVerificationTokenException.class,
                 () -> verificationService.verifyEmail(null)
         );
 
-        assertThrows(
+        assertThrowsAndVerify(
                 InvalidVerificationTokenException.class,
                 () -> verificationService.verifyEmail("   ")
         );
@@ -180,12 +177,10 @@ class EmailVerificationServiceTest {
     @Test
     void shouldRejectUnknownToken() {
 
-        // Arrange
         when(tokenRepository.findByTokenHash(hashToken(RAW_TOKEN)))
                 .thenReturn(Optional.empty());
 
-        // Act and Assert
-        assertThrows(
+        assertThrowsAndVerify(
                 InvalidVerificationTokenException.class,
                 () -> verificationService.verifyEmail(RAW_TOKEN)
         );
@@ -197,22 +192,19 @@ class EmailVerificationServiceTest {
     @Test
     void shouldRejectAlreadyConsumedToken() {
 
-        // Arrange
-        EmailVerificationToken consumedToken
-                = new EmailVerificationToken(
-                        tokenId,
-                        accountId,
-                        hashToken(RAW_TOKEN),
-                        Instant.now().plusSeconds(1800),
-                        Instant.now(),
-                        Instant.now()
-                );
+        EmailVerificationToken consumedToken = new EmailVerificationToken(
+                tokenId,
+                accountId,
+                hashToken(RAW_TOKEN),
+                Instant.now().plusSeconds(1800),
+                Instant.now(),
+                Instant.now()
+        );
 
         when(tokenRepository.findByTokenHash(hashToken(RAW_TOKEN)))
                 .thenReturn(Optional.of(consumedToken));
 
-        // Act and Assert
-        assertThrows(
+        assertThrowsAndVerify(
                 InvalidVerificationTokenException.class,
                 () -> verificationService.verifyEmail(RAW_TOKEN)
         );
@@ -224,16 +216,13 @@ class EmailVerificationServiceTest {
     @Test
     void shouldRejectExpiredOrUnconsumableToken() {
 
-        // Arrange
         when(tokenRepository.findByTokenHash(hashToken(RAW_TOKEN)))
                 .thenReturn(Optional.of(verificationToken));
 
-        // Repository rejects expired or otherwise invalid tokens.
         when(tokenRepository.consumeToken(tokenId))
                 .thenReturn(false);
 
-        // Act and Assert
-        assertThrows(
+        assertThrowsAndVerify(
                 InvalidVerificationTokenException.class,
                 () -> verificationService.verifyEmail(RAW_TOKEN)
         );
@@ -244,7 +233,6 @@ class EmailVerificationServiceTest {
     @Test
     void shouldRejectVerificationWhenAccountCannotBeActivated() {
 
-        // Arrange
         when(tokenRepository.findByTokenHash(hashToken(RAW_TOKEN)))
                 .thenReturn(Optional.of(verificationToken));
 
@@ -254,8 +242,7 @@ class EmailVerificationServiceTest {
         when(accountRepository.activatePendingAccount(accountId))
                 .thenReturn(false);
 
-        // Act and Assert
-        assertThrows(
+        assertThrowsAndVerify(
                 InvalidVerificationTokenException.class,
                 () -> verificationService.verifyEmail(RAW_TOKEN)
         );
@@ -264,8 +251,23 @@ class EmailVerificationServiceTest {
         verify(accountRepository).activatePendingAccount(accountId);
     }
 
-    // Generate the same SHA-256 hash format used by the service.
+    // Reusable helper to verify expected exceptions.
+    private <T extends Throwable> void assertThrowsAndVerify(
+            Class<T> expectedType,
+            Executable executable
+    ) {
+        T exception = assertThrows(expectedType, executable);
+
+        assertEquals(
+                expectedType,
+                exception.getClass(),
+                "Unexpected exception type."
+        );
+    }
+
+    // Generates the same SHA-256 hash format used by the service.
     private String hashToken(String rawToken) {
+
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
 
@@ -275,8 +277,11 @@ class EmailVerificationServiceTest {
 
             return HexFormat.of().formatHex(hash);
 
-        } catch (Exception exception) {
-            throw new IllegalStateException(exception);
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException(
+                    "SHA-256 algorithm is unavailable.",
+                    exception
+            );
         }
     }
 }
