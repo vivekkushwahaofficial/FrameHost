@@ -9,8 +9,9 @@ import type {
   PlaybackPermission,
   PlaybackPermissionResponse,
 } from "../../types/playbackPermissions";
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8080";
+
+// Use the same-origin API proxy.
+const API_BASE_URL = "/api";
 
 async function handleResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
@@ -36,8 +37,9 @@ async function handleResponse<T>(response: Response): Promise<T> {
 }
 
 export async function createRoom(): Promise<CreateRoomResponse> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/rooms`, {
+  const response = await fetch(`${API_BASE_URL}/v1/rooms`, {
     method: "POST",
+    credentials: "include",
   });
 
   return handleResponse<CreateRoomResponse>(response);
@@ -50,29 +52,32 @@ export async function joinRoom(
   const normalizedRoomCode = roomCode.trim().toUpperCase();
 
   const response = await fetch(
-    `${API_BASE_URL}/api/v1/rooms/${encodeURIComponent(normalizedRoomCode)}/join`,
+    `${API_BASE_URL}/v1/rooms/${encodeURIComponent(normalizedRoomCode)}/join`,
     {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
+      credentials: "include",
       body: JSON.stringify(request),
     },
   );
 
   return handleResponse<JoinRoomResponse>(response);
 }
+
 export async function leaveRoom(
   roomCode: string,
   deviceToken: string,
 ): Promise<void> {
   const response = await fetch(
-    `${API_BASE_URL}/api/v1/rooms/${encodeURIComponent(roomCode)}/leave`,
+    `${API_BASE_URL}/v1/rooms/${encodeURIComponent(roomCode)}/leave`,
     {
       method: "POST",
       headers: {
         Authorization: `Bearer ${deviceToken}`,
       },
+      credentials: "include",
     },
   );
 
@@ -84,12 +89,13 @@ export async function endRoom(
   deviceToken: string,
 ): Promise<void> {
   const response = await fetch(
-    `${API_BASE_URL}/api/v1/rooms/${encodeURIComponent(roomCode)}`,
+    `${API_BASE_URL}/v1/rooms/${encodeURIComponent(roomCode)}`,
     {
       method: "DELETE",
       headers: {
         Authorization: `Bearer ${deviceToken}`,
       },
+      credentials: "include",
     },
   );
 
@@ -101,19 +107,20 @@ export async function getRoomDevices(
   deviceToken: string,
 ): Promise<DeviceResponse[]> {
   const response = await fetch(
-    `${API_BASE_URL}/api/v1/rooms/${encodeURIComponent(roomCode)}/devices`,
+    `${API_BASE_URL}/v1/rooms/${encodeURIComponent(roomCode)}/devices`,
     {
       method: "GET",
       headers: {
         Authorization: `Bearer ${deviceToken}`,
       },
+      credentials: "include",
     },
   );
 
   return handleResponse<DeviceResponse[]>(response);
 }
 
-// Update playback permissions for a specific Follower.
+// Update playback permissions for a specific follower.
 export async function updatePlaybackPermissions(
   roomCode: string,
   deviceId: string,
@@ -123,13 +130,14 @@ export async function updatePlaybackPermissions(
   const normalizedRoomCode = roomCode.trim().toUpperCase();
 
   const response = await fetch(
-    `${API_BASE_URL}/api/v1/rooms/${encodeURIComponent(normalizedRoomCode)}/devices/${encodeURIComponent(deviceId)}/playback-permissions`,
+    `${API_BASE_URL}/v1/rooms/${encodeURIComponent(normalizedRoomCode)}/devices/${encodeURIComponent(deviceId)}/playback-permissions`,
     {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${deviceToken}`,
       },
+      credentials: "include",
       body: JSON.stringify({ permissions }),
     },
   );

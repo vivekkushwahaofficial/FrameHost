@@ -8,14 +8,14 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class CorsConfig implements WebMvcConfigurer {
 
-    // Read allowed frontend origins from application properties.
+    // Read trusted frontend origins from application properties.
     @Value("${framehost.cors.allowed-origins}")
     private String[] allowedOrigins;
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
 
-        // Configure CORS for all REST API endpoints.
+        // Configure CORS for REST API endpoints.
         registry.addMapping("/api/**")
                 .allowedOrigins(allowedOrigins)
                 .allowedMethods(
@@ -28,9 +28,10 @@ public class CorsConfig implements WebMvcConfigurer {
                 )
                 .allowedHeaders(
                         "Authorization",
-                        "Content-Type"
+                        "Content-Type",
+                        "X-CSRF-TOKEN"
                 )
-                .allowCredentials(false)
+                .allowCredentials(true)
                 .maxAge(3600);
     }
 }

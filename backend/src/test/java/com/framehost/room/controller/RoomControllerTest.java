@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.framehost.account.interceptor.CsrfRequestInterceptor;
 import com.framehost.common.AuthenticationException;
 import com.framehost.common.AuthorizationException;
 import com.framehost.common.GlobalExceptionHandler;
@@ -30,6 +31,7 @@ import com.framehost.room.model.RoomStatus;
 import com.framehost.room.service.RoomOperationConflictException;
 import com.framehost.room.service.RoomService;
 
+@MockitoBean(types = CsrfRequestInterceptor.class)
 @WebMvcTest(RoomController.class)
 @Import(GlobalExceptionHandler.class)
 class RoomControllerTest {
