@@ -6,16 +6,16 @@ export interface AnalyticsStats {
   activeRooms: number;
 }
 
-const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8080"
-).replace(/\/$/, "");
+// Use the same-origin API proxy.
+const API_BASE_URL = "/api";
 
 export async function getAnalyticsStats(): Promise<AnalyticsStats> {
-  const response = await fetch(`${API_BASE_URL}/api/analytics/stats`, {
+  const response = await fetch(`${API_BASE_URL}/analytics/stats`, {
     method: "GET",
     headers: {
       Accept: "application/json",
     },
+    credentials: "include",
   });
 
   if (!response.ok) {
@@ -26,12 +26,13 @@ export async function getAnalyticsStats(): Promise<AnalyticsStats> {
 }
 
 export async function sendAnalyticsHeartbeat(visitorId: string): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/api/analytics/heartbeat`, {
+  const response = await fetch(`${API_BASE_URL}/analytics/heartbeat`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
     },
+    credentials: "include",
     body: JSON.stringify({ visitorId }),
   });
 

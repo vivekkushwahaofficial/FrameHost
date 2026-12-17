@@ -3,6 +3,9 @@ import { useEffect, useState } from "react";
 import Navbar from "./components/layout/Navbar";
 import Footer from "./components/layout/Footer";
 import StatsPage from "./pages/StatsPage";
+import LoginPage from "./pages/auth/LoginPage";
+import RegisterPage from "./pages/auth/RegisterPage";
+import VerifyEmailPage from "./pages/auth/VerifyEmailPage";
 import Hero from "./components/landing/Hero";
 import HowItWorks from "./components/landing/HowItWorks";
 import DeviceRoles from "./components/landing/DeviceRoles";
@@ -371,12 +374,46 @@ function FrameHostApp() {
     </>
   );
 }
+
 function App() {
-  return window.location.pathname === "/stats" ? (
-    <StatsPage />
-  ) : (
-    <FrameHostApp />
-  );
+  const currentPath = window.location.pathname;
+
+  if (currentPath === "/stats") {
+    return <StatsPage />;
+  }
+  if (currentPath === "/login") {
+    return (
+      <>
+        <Navbar />
+        <LoginPage />
+        <Footer />
+      </>
+    );
+  }
+
+  if (currentPath === "/register") {
+    return (
+      <>
+        <Navbar />
+        <RegisterPage />
+        <Footer />
+      </>
+    );
+  }
+
+  // Email verification route.
+  if (currentPath === "/verify-email") {
+    return (
+      <>
+        <Navbar />
+        <VerifyEmailPage />
+        <Footer />
+      </>
+    );
+  }
+
+  // Preserve the existing guest application.
+  return <FrameHostApp />;
 }
 
 export default App;

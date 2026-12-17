@@ -4,13 +4,16 @@ import "./index.css";
 
 import App from "./App";
 import { ThemeProvider } from "./context/ThemeContext";
+import { AuthProvider } from "./context/AuthContext";
 import AnalyticsTracker from "./components/analytics/AnalyticsTracker";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>
-      <AnalyticsTracker />
-      <App />
+      <AuthProvider>
+        <AnalyticsTracker />
+        <App />
+      </AuthProvider>
     </ThemeProvider>
   </StrictMode>,
 );
