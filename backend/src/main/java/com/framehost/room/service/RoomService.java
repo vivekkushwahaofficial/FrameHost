@@ -20,6 +20,7 @@ import com.framehost.room.dto.ClearMediaSessionResponse;
 import com.framehost.room.dto.CreateMediaSessionRequest;
 import com.framehost.room.dto.CreateRoomResponse;
 import com.framehost.room.dto.EndRoomResponse;
+import com.framehost.room.dto.HostRejoinResponse;
 import com.framehost.room.dto.JoinRoomRequest;
 import com.framehost.room.dto.JoinRoomResponse;
 import com.framehost.room.dto.MediaSessionResponse;
@@ -147,30 +148,30 @@ public class RoomService {
             String roomCode,
             String authorizationHeader
     ) {
-
         Room room = findRoom(roomCode);
 
-        Device authenticatedDevice = authenticationService.authenticate(
-                room,
-                authorizationHeader
-        );
+        synchronized (room) {
+            Device authenticatedDevice = authenticationService.authenticate(
+                    room,
+                    authorizationHeader
+            );
 
-        requireHost(authenticatedDevice);
+            requireHostOnline(room, authenticatedDevice);
 
-        // Return device information along with its current permissions.
-        return room.getDevices()
-                .stream()
-                .map(device -> new DeviceResponse(
-                        device.deviceId(),
-                        device.deviceName(),
-                        device.role(),
-                        device.joinedAt(),
-                        room.getPlaybackPermissions(device.deviceId())
-                ))
-                .toList();
+            return room.getDevices()
+                    .stream()
+                    .map(device -> new DeviceResponse(
+                            device.deviceId(),
+                            device.deviceName(),
+                            device.role(),
+                            device.joinedAt(),
+                            room.getPlaybackPermissions(device.deviceId())
+                    ))
+                    .toList();
+        }
     }
 
-    // Allows an authenticated non-Host device to leave its room.
+    // Allows a Host to leave temporarily or a Follower to leave permanently.
     public DeviceManagementResponse leaveRoom(
             String roomCode,
             String authorizationHeader
@@ -178,33 +179,87 @@ public class RoomService {
 
         Room room = findRoom(roomCode);
 
-        Device authenticatedDevice = authenticationService.authenticate(
-                room,
-                authorizationHeader
-        );
+        synchronized (room) {
 
-        if (authenticatedDevice.role() == DeviceRole.HOST) {
-            throw new RoomOperationConflictException(
-                    "The Host cannot leave an active room."
+            Device authenticatedDevice = authenticationService.authenticate(
+                    room,
+                    authorizationHeader
             );
-        }
 
-        Device removedDevice = room.removeOwnDevice(
-                authenticatedDevice.deviceId()
-        );
+            // Host departure preserves the room and all its participants.
+            if (authenticatedDevice.role() == DeviceRole.HOST) {
 
-        if (removedDevice == null) {
-            throw new DeviceNotFoundException(
+                boolean markedOffline = room.markHostOffline(Instant.now());
+
+                if (!markedOffline) {
+                    throw new RoomOperationConflictException(
+                            "Host is already offline or the room is inactive."
+                    );
+                }
+
+                return new DeviceManagementResponse(
+                        room.roomCode(),
+                        authenticatedDevice.deviceId(),
+                        "Host left temporarily. Rejoin within five minutes.",
+                        room.deviceCount()
+                );
+            }
+
+            // Followers leave independently.
+            Device removedDevice = room.removeOwnDevice(
                     authenticatedDevice.deviceId()
             );
-        }
 
-        return new DeviceManagementResponse(
-                room.roomCode(),
-                removedDevice.deviceId(),
-                "Device left the room successfully.",
-                room.deviceCount()
-        );
+            if (removedDevice == null) {
+                throw new DeviceNotFoundException(
+                        authenticatedDevice.deviceId()
+                );
+            }
+
+            return new DeviceManagementResponse(
+                    room.roomCode(),
+                    removedDevice.deviceId(),
+                    "Device left the room successfully.",
+                    room.deviceCount()
+            );
+        }
+    }
+
+    // Allows the original Host to rejoin during the grace period.
+    public HostRejoinResponse rejoinHost(
+            String roomCode,
+            String authorizationHeader
+    ) {
+
+        Room room = findRoom(roomCode);
+
+        synchronized (room) {
+
+            // Authenticate using the original Host device token.
+            Device authenticatedDevice = authenticationService.authenticate(
+                    room,
+                    authorizationHeader
+            );
+
+            requireHost(authenticatedDevice);
+
+            // Restore Host presence only within the five-minute window.
+            if (!room.rejoinHost(Instant.now())) {
+                throw new RoomOperationConflictException(
+                        "Host rejoin period has expired or the Host is already online."
+                );
+            }
+
+            return new HostRejoinResponse(
+                    room.roomCode(),
+                    authenticatedDevice.deviceId(),
+                    authenticatedDevice.deviceName(),
+                    authenticatedDevice.role(),
+                    authenticatedDevice.joinedAt(),
+                    room.deviceCount(),
+                    Room.MAX_DEVICES
+            );
+        }
     }
 
     // Allows the authenticated Host to remove another device.
@@ -213,40 +268,41 @@ public class RoomService {
             String targetDeviceId,
             String authorizationHeader
     ) {
-
         Room room = findRoom(roomCode);
 
-        Device authenticatedDevice = authenticationService.authenticate(
-                room,
-                authorizationHeader
-        );
+        synchronized (room) {
+            Device authenticatedDevice = authenticationService.authenticate(
+                    room,
+                    authorizationHeader
+            );
 
-        requireHost(authenticatedDevice);
+            requireHostOnline(room, authenticatedDevice);
 
-        Device targetDevice = room.findDevice(targetDeviceId);
+            Device targetDevice = room.findDevice(targetDeviceId);
 
-        if (targetDevice == null) {
-            throw new DeviceNotFoundException(targetDeviceId);
-        }
+            if (targetDevice == null) {
+                throw new DeviceNotFoundException(targetDeviceId);
+            }
 
-        if (targetDevice.role() == DeviceRole.HOST) {
-            throw new RoomOperationConflictException(
-                    "The Host device cannot be removed."
+            if (targetDevice.role() == DeviceRole.HOST) {
+                throw new RoomOperationConflictException(
+                        "The Host device cannot be removed."
+                );
+            }
+
+            Device removedDevice = room.removeDevice(targetDeviceId);
+
+            if (removedDevice == null) {
+                throw new DeviceNotFoundException(targetDeviceId);
+            }
+
+            return new DeviceManagementResponse(
+                    room.roomCode(),
+                    removedDevice.deviceId(),
+                    "Device removed successfully.",
+                    room.deviceCount()
             );
         }
-
-        Device removedDevice = room.removeDevice(targetDeviceId);
-
-        if (removedDevice == null) {
-            throw new DeviceNotFoundException(targetDeviceId);
-        }
-
-        return new DeviceManagementResponse(
-                room.roomCode(),
-                removedDevice.deviceId(),
-                "Device removed successfully.",
-                room.deviceCount()
-        );
     }
 
     // Creates or replaces a local media session for the authenticated Host.
@@ -255,27 +311,25 @@ public class RoomService {
             CreateMediaSessionRequest request,
             String authorizationHeader
     ) {
-
         Room room = findRoom(roomCode);
 
-        // Authenticate the requesting device.
-        Device authenticatedDevice = authenticationService.authenticate(
-                room,
-                authorizationHeader
-        );
+        synchronized (room) {
+            Device authenticatedDevice = authenticationService.authenticate(
+                    room,
+                    authorizationHeader
+            );
 
-        // Only the Host can create a media session.
-        requireHost(authenticatedDevice);
+            requireHostOnline(room, authenticatedDevice);
 
-        // Create and store session metadata.
-        MediaSession session = room.createMediaSession(
-                authenticatedDevice.deviceId(),
-                request.fileName(),
-                request.mimeType(),
-                request.fileSizeBytes()
-        );
+            MediaSession session = room.createMediaSession(
+                    authenticatedDevice.deviceId(),
+                    request.fileName(),
+                    request.mimeType(),
+                    request.fileSizeBytes()
+            );
 
-        return MediaSessionResponse.from(room.roomCode(), session);
+            return MediaSessionResponse.from(room.roomCode(), session);
+        }
     }
 
     // Clears the local media session for the authenticated Host.
@@ -283,24 +337,23 @@ public class RoomService {
             String roomCode,
             String authorizationHeader
     ) {
-
         Room room = findRoom(roomCode);
 
-        // Authenticate the requesting device.
-        Device authenticatedDevice = authenticationService.authenticate(
-                room,
-                authorizationHeader
-        );
+        synchronized (room) {
+            Device authenticatedDevice = authenticationService.authenticate(
+                    room,
+                    authorizationHeader
+            );
 
-        // Only the Host can clear a media session.
-        requireHost(authenticatedDevice);
+            requireHostOnline(room, authenticatedDevice);
 
-        room.clearMediaSession(authenticatedDevice.deviceId());
+            room.clearMediaSession(authenticatedDevice.deviceId());
 
-        return new ClearMediaSessionResponse(
-                room.roomCode(),
-                "Media session cleared successfully."
-        );
+            return new ClearMediaSessionResponse(
+                    room.roomCode(),
+                    "Media session cleared successfully."
+            );
+        }
     }
 
     // Allows only the authenticated Host to end an active room.
@@ -308,38 +361,35 @@ public class RoomService {
             String roomCode,
             String authorizationHeader
     ) {
-
         Room room = findRoom(roomCode);
 
-        // Authenticate before checking lifecycle status.
-        Device authenticatedDevice = authenticationService.authenticate(
-                room,
-                authorizationHeader
-        );
+        synchronized (room) {
+            Device authenticatedDevice = authenticationService.authenticate(
+                    room,
+                    authorizationHeader
+            );
 
-        // Only an authenticated Host can terminate the room.
-        requireHost(authenticatedDevice);
+            requireHostOnline(room, authenticatedDevice);
 
-        // Do not reveal room status to unauthenticated callers.
-        if (!room.isActive()) {
-            throw new RoomOperationConflictException(
-                    "This room has already ended."
+            if (!room.isActive()) {
+                throw new RoomOperationConflictException(
+                        "This room has already ended."
+                );
+            }
+
+            if (!room.end()) {
+                throw new RoomOperationConflictException(
+                        "Unable to end the room."
+                );
+            }
+
+            return new EndRoomResponse(
+                    room.roomCode(),
+                    room.status(),
+                    room.endedAt(),
+                    "Room ended successfully."
             );
         }
-
-        // End the room and revoke all device tokens.
-        if (!room.end()) {
-            throw new RoomOperationConflictException(
-                    "Unable to end the room."
-            );
-        }
-
-        return new EndRoomResponse(
-                room.roomCode(),
-                room.status(),
-                room.endedAt(),
-                "Room ended successfully."
-        );
     }
 
     // Finds a room using its normalized room code.
@@ -359,6 +409,20 @@ public class RoomService {
         if (device.role() != DeviceRole.HOST) {
             throw new AuthorizationException(
                     "Only the Host can perform this operation."
+            );
+        }
+    }
+    // Requires the authenticated Host to be online.
+
+    private void requireHostOnline(Room room, Device device) {
+
+        // First verify that the device has the Host role.
+        requireHost(device);
+
+        // Then verify that the Host has not temporarily left.
+        if (!room.isHostOnline()) {
+            throw new RoomOperationConflictException(
+                    "The Host is offline. Rejoin the room before performing this operation."
             );
         }
     }
