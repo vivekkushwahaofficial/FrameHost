@@ -19,6 +19,7 @@ import com.framehost.room.dto.ClearMediaSessionResponse;
 import com.framehost.room.dto.CreateMediaSessionRequest;
 import com.framehost.room.dto.CreateRoomResponse;
 import com.framehost.room.dto.EndRoomResponse;
+import com.framehost.room.dto.HostRejoinResponse;
 import com.framehost.room.dto.JoinRoomRequest;
 import com.framehost.room.dto.JoinRoomResponse;
 import com.framehost.room.dto.MediaSessionResponse;
@@ -97,6 +98,25 @@ public class RoomController {
     ) {
 
         DeviceManagementResponse response = roomService.leaveRoom(
+                roomCode,
+                authorizationHeader
+        );
+
+        return ResponseEntity.ok(response);
+    }
+
+    // POST /api/v1/rooms/{roomCode}/rejoin
+    // Allows the original Host to reclaim Host presence.
+    @PostMapping("/{roomCode}/rejoin")
+    public ResponseEntity<HostRejoinResponse> rejoinHost(
+            @PathVariable String roomCode,
+            @RequestHeader(
+                    value = "Authorization",
+                    required = false
+            ) String authorizationHeader
+    ) {
+
+        HostRejoinResponse response = roomService.rejoinHost(
                 roomCode,
                 authorizationHeader
         );

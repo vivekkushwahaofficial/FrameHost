@@ -3,6 +3,7 @@ import type {
   JoinRoomRequest,
   JoinRoomResponse,
   DeviceResponse,
+  HostRejoinResponse,
 } from "../../types/room";
 
 import type {
@@ -82,6 +83,24 @@ export async function leaveRoom(
   );
 
   await handleResponse<unknown>(response);
+}
+// Rejoin a room using the original Host device token.
+export async function rejoinHost(
+  roomCode: string,
+  deviceToken: string,
+): Promise<HostRejoinResponse> {
+  const response = await fetch(
+    `${API_BASE_URL}/v1/rooms/${encodeURIComponent(roomCode)}/rejoin`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${deviceToken}`,
+      },
+      credentials: "include",
+    },
+  );
+
+  return handleResponse<HostRejoinResponse>(response);
 }
 
 export async function endRoom(

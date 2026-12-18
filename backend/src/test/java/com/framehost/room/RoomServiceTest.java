@@ -29,6 +29,7 @@ import com.framehost.room.model.RoomStatus;
 import com.framehost.room.repository.InMemoryRoomRepository;
 import com.framehost.room.service.RoomCodeGenerator;
 import com.framehost.room.service.RoomNotFoundException;
+import com.framehost.room.service.RoomOperationConflictException;
 import com.framehost.room.service.RoomService;
 
 class RoomServiceTest {
@@ -305,6 +306,50 @@ class RoomServiceTest {
         );
 
         assertNotNull(exception);
+    }
+
+    @Test
+    void shouldRejectEndingRoomWhenHostIsOffline() {
+
+        // Initialize mocks and the RoomService.
+        initializeTestData();
+
+        // Create a room containing its Host.
+        Room room = createRoomWithHost();
+
+        // Mark the Host as offline.
+        room.markHostOffline(Instant.now());
+
+        // Configure the repository.
+        when(repository.findByRoomCode("ABC123"))
+                .thenReturn(Optional.of(room));
+
+        // Retrieve the original Host.
+        Device host = room.findDevice("host-id");
+
+        // Authenticate the original Host.
+        when(authenticationService.authenticate(
+                room,
+                "Bearer test-host-token"
+        )).thenReturn(host);
+
+        // Offline Host cannot end the room.
+        RoomOperationConflictException exception = assertThrows(
+                RoomOperationConflictException.class,
+                () -> roomService.endRoom(
+                        "ABC123",
+                        "Bearer test-host-token"
+                )
+        );
+
+        assertNotNull(exception);
+
+        // Verify that the room remains active.
+        assertEquals(RoomStatus.ACTIVE, room.status());
+        assertTrue(room.isActive());
+
+        // Verify that the Host remains registered.
+        assertEquals(1, room.deviceCount());
     }
 
     // Creates an active room containing a Host with a known token hash.
