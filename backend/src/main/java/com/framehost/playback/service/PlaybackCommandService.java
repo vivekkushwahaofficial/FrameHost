@@ -54,6 +54,12 @@ public class PlaybackCommandService {
                         "Device is no longer a member of this room."
                 );
             }
+            // An offline Host cannot issue playback commands.
+            if (device.role() == DeviceRole.HOST && !room.isHostOnline()) {
+                throw new IllegalStateException(
+                        "The Host is offline. Rejoin the room before controlling playback."
+                );
+            }
 
             // Validate the incoming command.
             command.validate();

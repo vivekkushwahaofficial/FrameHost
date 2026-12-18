@@ -2,14 +2,15 @@ package com.framehost.room.model;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import com.framehost.media.model.MediaSession;
 
 import com.framehost.device.Device;
 import com.framehost.device.DeviceRole;
+import com.framehost.media.model.MediaSession;
 import com.framehost.playback.model.PlaybackPermission;
 import com.framehost.playback.model.PlaybackState;
 import com.framehost.playback.model.PlaybackStatus;
@@ -29,6 +30,18 @@ public class Room {
 
     // Records when the room was terminated.
     private Instant endedAt;
+    // Host can rejoin within this grace period after intentionally leaving.
+    public static final Duration HOST_REJOIN_GRACE_PERIOD
+            = Duration.ofMinutes(5);
+
+// Tracks whether the Host is currently connected to the room.
+    private boolean hostOnline = true;
+
+// Records when the Host intentionally leaves.
+    private Instant hostOfflineAt;
+
+// Records the final time at which the Host may rejoin.
+    private Instant hostRejoinDeadline;
 
     // Stores the current playback state for this room.
     private PlaybackState playbackState;
@@ -73,6 +86,79 @@ public class Room {
     // Checks whether the room accepts normal operations.
     public synchronized boolean isActive() {
         return status == RoomStatus.ACTIVE;
+    }
+    // Returns whether the Host is currently online.
+
+    public synchronized boolean isHostOnline() {
+        return hostOnline;
+    }
+
+    // Returns when the Host intentionally left.
+    public synchronized Instant hostOfflineAt() {
+        return hostOfflineAt;
+    }
+
+    // Returns the Host's rejoin deadline.
+    public synchronized Instant hostRejoinDeadline() {
+        return hostRejoinDeadline;
+    }
+
+    // Marks the Host offline and starts the rejoin grace period.
+    public synchronized boolean markHostOffline(Instant offlineAt) {
+
+        if (!isActive()
+                || offlineAt == null
+                || !hostOnline) {
+            return false;
+        }
+
+        boolean hostExists = devices.values().stream()
+                .anyMatch(device -> device.role() == DeviceRole.HOST);
+
+        if (!hostExists) {
+            return false;
+        }
+
+        hostOnline = false;
+        hostOfflineAt = offlineAt;
+        hostRejoinDeadline = offlineAt.plus(HOST_REJOIN_GRACE_PERIOD);
+
+        return true;
+    }
+
+    // Restores the original Host within the permitted grace period.
+    public synchronized boolean rejoinHost(Instant rejoinAt) {
+
+        if (!isActive()
+                || hostOnline
+                || rejoinAt == null
+                || hostRejoinDeadline == null
+                || !rejoinAt.isBefore(hostRejoinDeadline)) {
+            return false;
+        }
+
+        boolean hostExists = devices.values().stream()
+                .anyMatch(device -> device.role() == DeviceRole.HOST);
+
+        if (!hostExists) {
+            return false;
+        }
+
+        hostOnline = true;
+        hostOfflineAt = null;
+        hostRejoinDeadline = null;
+
+        return true;
+    }
+
+    // Checks whether the Host's rejoin grace period has expired.
+    public synchronized boolean isHostRejoinExpired(Instant currentTime) {
+
+        return isActive()
+                && !hostOnline
+                && hostRejoinDeadline != null
+                && currentTime != null
+                && !currentTime.isBefore(hostRejoinDeadline);
     }
 
     // Returns the current playback state.
@@ -170,7 +256,6 @@ public class Room {
     // Ends the room and invalidates all device credentials.
     public synchronized boolean end() {
 
-        // Prevent repeated or invalid lifecycle transitions.
         if (status != RoomStatus.ACTIVE) {
             return false;
         }
@@ -178,19 +263,40 @@ public class Room {
         status = RoomStatus.ENDED;
         endedAt = Instant.now();
 
-        // Revoke every registered device token.
-        deviceTokenHashes.clear();
-
-        // Revoke all playback permissions.
-        devicePlaybackPermissions.clear();
-
-        // Release the room's playback state.
-        playbackState = null;
-
-        // Release the active media session.
-        mediaSession = null;
+        clearLiveRoomData();
 
         return true;
+    }
+
+    // Expires a room after the Host's rejoin grace period.
+    public synchronized boolean expire(Instant expirationTime) {
+
+        if (!isHostRejoinExpired(expirationTime)) {
+            return false;
+        }
+
+        status = RoomStatus.EXPIRED;
+        endedAt = expirationTime;
+
+        clearLiveRoomData();
+
+        return true;
+    }
+
+    // Removes all live room data and invalidates device credentials.
+    private void clearLiveRoomData() {
+
+        deviceTokenHashes.clear();
+        devicePlaybackPermissions.clear();
+
+        playbackState = null;
+        mediaSession = null;
+
+        devices.clear();
+
+        hostOnline = false;
+        hostOfflineAt = null;
+        hostRejoinDeadline = null;
     }
 
     // Retains the original method for internal use and test fixtures.

@@ -33,3 +33,13 @@ export interface DeviceResponse {
   joinedAt: string;
   permissions: PlaybackPermission[];
 }
+// Response returned when the original Host rejoins a room.
+export interface HostRejoinResponse {
+  roomCode: string;
+  deviceId: string;
+  deviceName: string;
+  role: DeviceRole;
+  joinedAt: string;
+  deviceCount: number;
+  maxDevices: number;
+}

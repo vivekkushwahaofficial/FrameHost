@@ -16,6 +16,7 @@ interface RoomSessionProps {
     permissions: PlaybackPermission[],
   ) => void;
   onLeave: () => void;
+  onEnd: () => void;
 }
 
 // Available permissions that the Host can assign to Followers.
@@ -53,6 +54,7 @@ function RoomSession({
   updatingDeviceId,
   onUpdatePermissions,
   onLeave,
+  onEnd,
 }: RoomSessionProps) {
   const connected = connectionStatus === "CONNECTED";
 
@@ -137,13 +139,33 @@ function RoomSession({
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={onLeave}
-              className="rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 dark:border-red-500/20 dark:bg-red-500/5 dark:text-red-400 dark:hover:bg-red-500/10"
-            >
-              Leave room
-            </button>
+            {role === "HOST" ? (
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={onLeave}
+                  className="rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  Leave room
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onEnd}
+                  className="rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 dark:border-red-500/20 dark:bg-red-500/5 dark:text-red-400 dark:hover:bg-red-500/10"
+                >
+                  End room
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={onLeave}
+                className="rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 transition-colors hover:bg-red-50 dark:border-red-500/20 dark:bg-red-500/5 dark:text-red-400 dark:hover:bg-red-500/10"
+              >
+                Leave room
+              </button>
+            )}
           </div>
         </div>
 

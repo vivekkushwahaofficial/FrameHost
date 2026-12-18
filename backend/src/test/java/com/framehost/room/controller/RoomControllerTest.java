@@ -27,8 +27,8 @@ import com.framehost.device.dto.DeviceManagementResponse;
 import com.framehost.device.dto.DeviceResponse;
 import com.framehost.device.service.DeviceNotFoundException;
 import com.framehost.room.dto.EndRoomResponse;
+import com.framehost.room.dto.HostRejoinResponse;
 import com.framehost.room.model.RoomStatus;
-import com.framehost.room.service.RoomOperationConflictException;
 import com.framehost.room.service.RoomService;
 
 @MockitoBean(types = CsrfRequestInterceptor.class)
@@ -134,19 +134,51 @@ class RoomControllerTest {
     }
 
     @Test
-    void shouldReturn409WhenHostAttemptsToLeave() throws Exception {
+    void shouldAllowHostToLeaveTemporarily() throws Exception {
+
+        DeviceManagementResponse response = new DeviceManagementResponse(
+                ROOM_CODE,
+                "device-1",
+                "Host left temporarily.",
+                2
+        );
 
         when(roomService.leaveRoom(ROOM_CODE, HOST_AUTH))
-                .thenThrow(new RoomOperationConflictException(
-                        "Host cannot leave an active room"
-                ));
+                .thenReturn(response);
 
         mockMvc.perform(
                 post("/api/v1/rooms/{roomCode}/leave", ROOM_CODE)
                         .header("Authorization", HOST_AUTH)
         )
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.status").value(409));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.deviceId").value("device-1"))
+                .andExpect(jsonPath("$.deviceCount").value(2));
+    }
+
+    @Test
+    void shouldAllowHostToRejoin() throws Exception {
+
+        HostRejoinResponse response = new HostRejoinResponse(
+                ROOM_CODE,
+                "device-1",
+                "Host",
+                DeviceRole.HOST,
+                Instant.parse("2026-12-18T10:00:00Z"),
+                2,
+                10
+        );
+
+        when(roomService.rejoinHost(ROOM_CODE, HOST_AUTH))
+                .thenReturn(response);
+
+        mockMvc.perform(
+                post("/api/v1/rooms/{roomCode}/rejoin", ROOM_CODE)
+                        .header("Authorization", HOST_AUTH)
+        )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roomCode").value(ROOM_CODE))
+                .andExpect(jsonPath("$.role").value("HOST"))
+                .andExpect(jsonPath("$.deviceCount").value(2));
     }
 
     @Test

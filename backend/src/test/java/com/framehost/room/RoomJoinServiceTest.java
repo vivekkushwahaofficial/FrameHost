@@ -183,7 +183,7 @@ class RoomJoinServiceTest {
         assertFalse(room.isActive());
 
         // Verify that no new device was added.
-        assertEquals(1, room.deviceCount());
+        assertEquals(0, room.deviceCount());
 
         // No token should be generated for a rejected join request.
         verify(deviceTokenService, never()).generateToken();

@@ -1,6 +1,7 @@
 package com.framehost.playback.service;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -357,5 +358,85 @@ class PlaybackCommandServiceTest {
         assertEquals(VideoProvider.LOCAL, result.videoProvider());
         assertEquals(mediaSessionId, result.videoId());
         assertEquals(PlaybackStatus.PAUSED, result.playbackStatus());
+    }
+
+    @Test
+    void offlineHostShouldNotExecuteAnyPlaybackCommand() {
+
+        // Mark the Host as offline.
+        room.markHostOffline(Instant.now());
+
+        // Prepare different playback commands.
+        List<PlaybackCommandMessage> commands = List.of(
+                // Test PLAY command.
+                new PlaybackCommandMessage(
+                        PlaybackCommandType.PLAY,
+                        null, null, null, null
+                ),
+                // Test PAUSE command.
+                new PlaybackCommandMessage(
+                        PlaybackCommandType.PAUSE,
+                        null, null, null, null
+                ),
+                // Test SEEK command.
+                new PlaybackCommandMessage(
+                        PlaybackCommandType.SEEK,
+                        null, null, 30.0, null
+                ),
+                // Test CHANGE_VIDEO command.
+                new PlaybackCommandMessage(
+                        PlaybackCommandType.CHANGE_VIDEO,
+                        VideoProvider.YOUTUBE,
+                        "anotherVideo",
+                        null, null
+                )
+        );
+
+        // Every command must be rejected for an offline Host.
+        for (PlaybackCommandMessage command : commands) {
+            assertThrowsAndVerify(
+                    IllegalStateException.class,
+                    () -> service.execute(room, HOST_ID, command)
+            );
+        }
+    }
+
+    @Test
+    void authorizedControllerShouldControlPlaybackWhileHostIsOffline() {
+
+        // Register a Controller device.
+        String controllerId = "controller-123";
+
+        room.addDevice(new Device(
+                controllerId,
+                "Controller Device",
+                DeviceRole.CONTROLLER,
+                Instant.now()
+        ));
+
+        // Give the Controller permission to play and pause.
+        room.updatePlaybackPermissions(
+                controllerId,
+                Set.of(PlaybackPermission.PLAY_PAUSE)
+        );
+
+        // Mark the Host as offline.
+        room.markHostOffline(Instant.now());
+
+        // Create a PLAY command.
+        PlaybackCommandMessage command = new PlaybackCommandMessage(
+                PlaybackCommandType.PLAY,
+                null, null, null, null
+        );
+
+        // Execute the command as the Controller.
+        PlaybackState result = service.execute(
+                room,
+                controllerId,
+                command
+        );
+
+        // Verify that the Controller can still control playback.
+        assertEquals(PlaybackStatus.PLAYING, result.playbackStatus());
     }
 }
