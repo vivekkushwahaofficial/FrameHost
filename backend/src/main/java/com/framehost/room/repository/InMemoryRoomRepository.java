@@ -1,5 +1,6 @@
 package com.framehost.room.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -29,12 +30,22 @@ public class InMemoryRoomRepository {
     public int count() {
         return rooms.size();
     }
-    // Returns the number of currently active rooms.
 
+    // Returns the number of currently active rooms.
     public long countActiveRooms() {
         return rooms.values()
                 .stream()
                 .filter(room -> room.isActive())
                 .count();
+    }
+
+    // Returns a snapshot of all stored rooms.
+    public List<Room> findAll() {
+        return List.copyOf(rooms.values());
+    }
+
+    // Removes a room only if the stored instance is the expected instance.
+    public boolean removeIfSame(String roomCode, Room expectedRoom) {
+        return rooms.remove(roomCode, expectedRoom);
     }
 }
