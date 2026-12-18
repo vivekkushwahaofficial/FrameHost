@@ -24,9 +24,17 @@ import {
   leaveRoom,
   endRoom,
   getRoomDevices,
+  rejoinHost,
   updatePlaybackPermissions,
 } from "./services/api/roomApi";
 
+import {
+  getHostRejoinSession,
+  saveHostRejoinSession,
+  clearHostRejoinSession,
+} from "./services/storage/hostRejoinStorage";
+
+import type { HostRejoinSession } from "./services/storage/hostRejoinStorage";
 import type { DeviceRole, DeviceResponse } from "./types/room";
 import type { PlaybackPermission } from "./types/playbackPermissions";
 
@@ -48,6 +56,9 @@ function FrameHostApp() {
   const [accessMode, setAccessMode] = useState<AccessMode | null>(null);
 
   const [roomSession, setRoomSession] = useState<RoomSessionData | null>(null);
+  // Preserve the Host session while temporarily outside the room.
+  const [pendingHostSession, setPendingHostSession] =
+    useState<HostRejoinSession | null>(() => getHostRejoinSession());
 
   const [devices, setDevices] = useState<DeviceResponse[]>([]);
 
@@ -238,7 +249,7 @@ function FrameHostApp() {
     }
   }
 
-  // Leave the room or end it if this device is the Host.
+  // Leave the room without ending it when this device is the Host.
   async function handleLeaveRoom() {
     if (!roomSession) return;
 
@@ -246,10 +257,12 @@ function FrameHostApp() {
     setError(null);
 
     try {
+      await leaveRoom(roomSession.roomCode, roomSession.deviceToken);
+
       if (roomSession.role === "HOST") {
-        await endRoom(roomSession.roomCode, roomSession.deviceToken);
-      } else {
-        await leaveRoom(roomSession.roomCode, roomSession.deviceToken);
+        // Preserve the original Host identity for rejoining.
+        saveHostRejoinSession(roomSession);
+        setPendingHostSession(roomSession);
       }
 
       setDevices([]);
@@ -258,6 +271,69 @@ function FrameHostApp() {
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to leave the room.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+  // Permanently end the live room.
+  async function handleEndRoom() {
+    if (!roomSession || roomSession.role !== "HOST") return;
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      await endRoom(roomSession.roomCode, roomSession.deviceToken);
+
+      clearHostRejoinSession();
+      setPendingHostSession(null);
+      setDevices([]);
+      setRoomSession(null);
+      setAccessMode(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to end the room.");
+    } finally {
+      setLoading(false);
+    }
+  }
+  // Rejoin the same room using the original Host device token.
+  async function handleRejoinRoom() {
+    const savedSession = getHostRejoinSession();
+
+    if (!savedSession) {
+      setPendingHostSession(null);
+      setError("Your Host rejoin period has expired.");
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      const response = await rejoinHost(
+        savedSession.roomCode,
+        savedSession.deviceToken,
+      );
+
+      clearHostRejoinSession();
+      setPendingHostSession(null);
+      setDevices([]);
+
+      setRoomSession({
+        ...savedSession,
+        roomCode: response.roomCode,
+        deviceId: response.deviceId,
+        deviceName: response.deviceName,
+        role: response.role,
+        deviceCount: response.deviceCount,
+        maxDevices: response.maxDevices,
+      });
+
+      setAccessMode(null);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to rejoin the room.",
       );
     } finally {
       setLoading(false);
@@ -283,6 +359,7 @@ function FrameHostApp() {
               updatingDeviceId={updatingDeviceId}
               onUpdatePermissions={handleUpdatePermissions}
               onLeave={() => void handleLeaveRoom()}
+              onEnd={() => void handleEndRoom()}
             />
 
             {error && (
@@ -339,6 +416,32 @@ function FrameHostApp() {
           </>
         ) : (
           <>
+            {pendingHostSession && (
+              <section className="mx-auto mt-8 w-full max-w-4xl px-4 sm:px-6">
+                <div className="rounded-2xl border border-blue-200 bg-blue-50 p-6 dark:border-blue-500/20 dark:bg-blue-500/10">
+                  <h2 className="text-lg font-bold text-gray-900 dark:text-slate-100">
+                    Your room is waiting
+                  </h2>
+
+                  <p className="mt-2 text-sm text-gray-600 dark:text-slate-300">
+                    Room code: <strong>{pendingHostSession.roomCode}</strong>
+                  </p>
+
+                  <p className="mt-1 text-sm text-gray-600 dark:text-slate-300">
+                    Rejoin within five minutes to restore your Host session.
+                  </p>
+
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => void handleRejoinRoom()}
+                    className="mt-4 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {loading ? "Rejoining..." : "Rejoin room"}
+                  </button>
+                </div>
+              </section>
+            )}
             <Hero
               onCreateRoom={() => {
                 setError(null);
